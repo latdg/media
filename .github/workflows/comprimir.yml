@@ -11,6 +11,9 @@
 #        · ÀUDIO: MP3 mono, com a màxim 38 MB (Telegram 50, Mastodon 40).
 #          Bitrat de 64 kbps, que baixa sol si la gravació és molt llarga.
 #          Volum normalitzat a -16 LUFS (01.11.2026): tots els talls sonen igual de forts.
+#          Neteja de la veu (03.12.2026, només si el publicador ho demana amb
+#          l'input «neteja»): Inworld Voice Isolator treu el soroll i el so de
+#          fons abans de comprimir. Si falla, es comprimeix l'original.
 #        · VÍDEO: MP4 H.264, com a màxim 15 MB (WhatsApp 16). Si el vídeo
 #          és massa llarg per cabre-hi amb una qualitat digna, el límit
 #          passa a 48 MB (Telegram). Si ja és un MP4 H.264 de menys de
@@ -49,6 +52,10 @@ on:
         description: "Identificador de la petició"
         required: false
         default: "manual"
+      neteja:
+        description: "1 = netejar la veu (Inworld Voice Isolator) abans de comprimir l'àudio"
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -121,6 +128,58 @@ jobs:
             -u "$USUARI:$CONTRASENYA" \
             -o original "${BASE%/}/$RUTA"
           echo "Mida original: $(du -h original | cut -f1)"
+
+      # 03.12.2026: neteja de la veu amb Inworld Voice Isolator, només per als
+      # àudios que el publicador demana netejar. Substitueix «original» per la
+      # veu neta (WAV), i així la compressió i la fonoteca ja fan servir aquesta.
+      # Si falla, es continua amb l'original sense netejar.
+      - name: Instal·lar Inworld Voice Isolator
+        id: instal_neteja
+        if: ${{ inputs.tipus == 'AUDIO' && inputs.neteja == '1' }}
+        continue-on-error: true
+        run: |
+          pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu
+          pip install -q --prefer-binary inworld-voice-isolation
+
+      - name: Netejar la veu
+        if: ${{ inputs.tipus == 'AUDIO' && inputs.neteja == '1' && steps.instal_neteja.outcome == 'success' }}
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          python3 - <<'PYEOF'
+          import os, subprocess
+          import torch
+          from inworld import voice_isolation
+
+          TROS = 600  # trossos de 10 minuts perquè no s'esgoti la memòria
+          torch.set_num_threads(os.cpu_count() or 4)
+          os.makedirs("neteja", exist_ok=True)
+          subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", "original",
+                          "-vn", "-ac", "1", "-ar", "48000", "neteja/sencer.wav"], check=True)
+          durada = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration",
+                                         "-of", "default=nw=1:nk=1", "neteja/sencer.wav"],
+                                        capture_output=True, text=True, check=True).stdout.strip() or 0)
+          trossos = max(1, int(-(-durada // TROS)))
+          aillador = voice_isolation.VoiceIsolator("inworld/voice-isolator")
+          parts = []
+          for i in range(trossos):
+              tros = "neteja/tros_%03d.wav" % i
+              subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-ss", str(i * TROS),
+                              "-t", str(TROS), "-i", "neteja/sencer.wav", tros], check=True)
+              so, freq = voice_isolation.load_audio(tros)
+              veu = "neteja/veu_%03d.wav" % i
+              voice_isolation.save_audio(veu, aillador.isolate(so, freq), freq)
+              parts.append(veu)
+              os.remove(tros)
+              print("Tros %d de %d net." % (i + 1, trossos))
+          with open("neteja/llista.txt", "w") as f:
+              for p in parts:
+                  f.write("file '%s'\n" % os.path.basename(p))
+          subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0",
+                          "-i", "neteja/llista.txt", "-c", "copy", "neteja/veu_neta.wav"], check=True)
+          os.replace("neteja/veu_neta.wav", "original")
+          print("🎧 Veu neta: %.0f s" % durada)
+          PYEOF
 
       - name: Preparar la carpeta publicada
         env:
