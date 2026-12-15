@@ -382,7 +382,18 @@ jobs:
         with:
           path: lloc
 
+      # 15.12.2026: de vegades GitHub falla en publicar («No artifacts named
+      # github-pages were found»). Llavors s'espera i es torna a provar.
       - id: desplegament
+        continue-on-error: true
+        uses: actions/deploy-pages@v4
+
+      - name: Esperar abans de tornar a publicar
+        if: steps.desplegament.outcome == 'failure'
+        run: sleep 30
+
+      - id: desplegament2
+        if: steps.desplegament.outcome == 'failure'
         uses: actions/deploy-pages@v4
 
       - name: Adreça pública
