@@ -1,6 +1,33 @@
 {
  "audios": [
   {
+   "id": "20261215scorominagratitud",
+   "fitxer_original": "20261215scorominagratitud.mp3",
+   "fitxer": "20261215scorominagratitud.mp3",
+   "durada": 52,
+   "mida": 424062,
+   "data": "2026-12-15",
+   "afegit": "2026-12-25"
+  },
+  {
+   "id": "20261215scorominaelcantdelsocells",
+   "fitxer_original": "20261215scorominaelcantdelsocells.mp3",
+   "fitxer": "20261215scorominaelcantdelsocells.mp3",
+   "durada": 94,
+   "mida": 755086,
+   "data": "2026-12-15",
+   "afegit": "2026-12-25"
+  },
+  {
+   "id": "20261215scorominabuleriafortokyo",
+   "fitxer_original": "20261215scorominabuleriafortokyo.mp3",
+   "fitxer": "20261215scorominabuleriafortokyo.mp3",
+   "durada": 63,
+   "mida": 510789,
+   "data": "2026-12-15",
+   "afegit": "2026-12-25"
+  },
+  {
    "id": "20261125violentometro",
    "fitxer_original": "20261125violentometro.mp3",
    "fitxer": "20261125violentometro.mp3",
@@ -110,8 +137,8 @@
   }
  ],
  "no_trobats": [],
- "total_mb": 147.6,
- "actualitzat": "2026-11-25T20:27:33Z",
+ "total_mb": 149.2,
+ "actualitzat": "2026-12-25T22:10:58Z",
  "eliminats": [
   "20261006lamarsellesasencer.mp3",
   "20261215scorominabuleriafortokyo.mp3",
