@@ -86,10 +86,15 @@ def durada(fitxer):
         return 0
 
 
+XIFRES = "0123456789abcdefghijklmnopqrstuvwxyz"
+
+
 def ona_de(fitxer, barres=240):
     """01.01.2027: forma d'ona de l'àudio per al reproductor: un text de
     «barres» caràcters de 0 (silenci) a z (fort). Es llegeix a trossos, perquè
-    els àudios de més d'una hora no omplin la memòria. "" si no es pot fer."""
+    els àudios de més d'una hora no omplin la memòria. Torna també el volum de
+    cada instant (20 caràcters per segon), que és el que fa moure l'ona mentre
+    sona. ("", "") si no es pot fer."""
     try:
         p = subprocess.Popen(["ffmpeg", "-v", "error", "-i", fitxer, "-vn", "-ac", "1", "-ar", "4000", "-f", "s16le", "-"],
                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
@@ -101,16 +106,18 @@ def ona_de(fitxer, barres=240):
             m = array.array("h", tros[:len(tros) // 2 * 2])
             pics.append(max(max(m), -min(m)))
         if p.wait() != 0 or not pics:
-            return ""
+            return "", ""
         mitjanes = []
         for i in range(barres):
             a = i * len(pics) // barres
             b = max(a + 1, (i + 1) * len(pics) // barres)
             mitjanes.append(sum(pics[a:b]) / (b - a))
         sostre = sorted(mitjanes)[int(barres * 0.98)] or 1
-        return "".join("0123456789abcdefghijklmnopqrstuvwxyz"[min(35, round(35 * v / sostre))] for v in mitjanes)
+        fort = sorted(pics)[int((len(pics) - 1) * 0.98)] or 1
+        return ("".join(XIFRES[min(35, round(35 * v / sostre))] for v in mitjanes),
+                "".join(XIFRES[min(35, round(35 * v / fort))] for v in pics))
     except Exception:
-        return ""
+        return "", ""
 
 
 def demanats(registre):
@@ -171,10 +178,11 @@ def arxiva(sortida, registre, max_minuts, kbps):
         for nom in sorted(eliminats):
             a = per_nom.pop(nom, None)
             if a:
-                try:
-                    os.remove(os.path.join(sortida, a["fitxer"]))
-                except FileNotFoundError:
-                    pass
+                for f in (a["fitxer"], a["id"] + ".ona.txt"):
+                    try:
+                        os.remove(os.path.join(sortida, f))
+                    except FileNotFoundError:
+                        pass
                 inv["audios"] = [x for x in inv["audios"] if x["fitxer_original"] != nom]
                 print("🗑️ Eliminat de la fonoteca:", nom, "(l'original del disc dur es manté)")
         inv["eliminats"] = sorted(eliminats)
@@ -249,10 +257,13 @@ def arxiva(sortida, registre, max_minuts, kbps):
     # 01.01.2027: forma d'ona dels àudios que encara no la tenen (un sol cop per àudio).
     for a in inv["audios"]:
         cami = os.path.join(sortida, a["fitxer"])
-        if not a.get("ona") and os.path.isfile(cami):
-            ona = ona_de(cami)
+        cami_mov = os.path.join(sortida, a["id"] + ".ona.txt")
+        if (not a.get("ona") or not os.path.isfile(cami_mov)) and os.path.isfile(cami):
+            ona, moviment = ona_de(cami)
             if ona:
                 a["ona"] = ona
+                with open(cami_mov, "w") as f:
+                    f.write(moviment)
                 print("〰️ Forma d'ona:", a["fitxer"])
 
     inv["no_trobats"] = no_trobats
