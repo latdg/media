@@ -17,7 +17,7 @@
 # Aquí no s'esborra mai res. L'adreça del disc dur i les credencials arriben
 # com a secrets i no s'escriuen MAI als registres (tot passa per «amaga()»).
 # =============================================================================
-import json, os, re, subprocess, sys, time, unicodedata
+import array, json, os, re, subprocess, sys, time, unicodedata
 import urllib.parse, urllib.request, base64
 from email.utils import parsedate_to_datetime
 
@@ -84,6 +84,33 @@ def durada(fitxer):
         return int(float(s))
     except Exception:
         return 0
+
+
+def ona_de(fitxer, barres=240):
+    """01.01.2027: forma d'ona de l'àudio per al reproductor: un text de
+    «barres» caràcters de 0 (silenci) a z (fort). Es llegeix a trossos, perquè
+    els àudios de més d'una hora no omplin la memòria. "" si no es pot fer."""
+    try:
+        p = subprocess.Popen(["ffmpeg", "-v", "error", "-i", fitxer, "-vn", "-ac", "1", "-ar", "4000", "-f", "s16le", "-"],
+                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        pics = []
+        while True:
+            tros = p.stdout.read(400)  # 200 mostres = 50 ms
+            if len(tros) < 2:
+                break
+            m = array.array("h", tros[:len(tros) // 2 * 2])
+            pics.append(max(max(m), -min(m)))
+        if p.wait() != 0 or not pics:
+            return ""
+        mitjanes = []
+        for i in range(barres):
+            a = i * len(pics) // barres
+            b = max(a + 1, (i + 1) * len(pics) // barres)
+            mitjanes.append(sum(pics[a:b]) / (b - a))
+        sostre = sorted(mitjanes)[int(barres * 0.98)] or 1
+        return "".join("0123456789abcdefghijklmnopqrstuvwxyz"[min(35, round(35 * v / sostre))] for v in mitjanes)
+    except Exception:
+        return ""
 
 
 def demanats(registre):
@@ -218,6 +245,15 @@ def arxiva(sortida, registre, max_minuts, kbps):
         ids.add(ident)
         nous += 1
         print("   ✅ %s · %d:%02d · %.1f MB" % (entrada["fitxer"], entrada["durada"] // 60, entrada["durada"] % 60, entrada["mida"] / 1048576))
+
+    # 01.01.2027: forma d'ona dels àudios que encara no la tenen (un sol cop per àudio).
+    for a in inv["audios"]:
+        cami = os.path.join(sortida, a["fitxer"])
+        if not a.get("ona") and os.path.isfile(cami):
+            ona = ona_de(cami)
+            if ona:
+                a["ona"] = ona
+                print("〰️ Forma d'ona:", a["fitxer"])
 
     inv["no_trobats"] = no_trobats
     inv["total_mb"] = round(sum(a["mida"] for a in inv["audios"]) / 1048576, 1)
